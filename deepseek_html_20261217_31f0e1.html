@@ -1,0 +1,1101 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0a0f0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Qubic — Crypto Futures Analyzer</title>
+<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+:root {
+  --bg: #0a0f0d; --card: #0f1a16; --card2: #14201b; --border: #1a2a24;
+  --green: #1de9b6; --red: #ff5252; --yellow: #ffd54f;
+  --text: #e0f2ec; --muted: #6a8a7e; --muted2: #4a6a5e;
+}
+html, body {
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  height: 100%; overflow: hidden;
+  overscroll-behavior: none;
+}
+body { display: flex; flex-direction: column; }
+
+/* Top bar */
+.topbar {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 16px; background: #060a08;
+  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 10;
+  padding-top: calc(12px + env(safe-area-inset-top));
+}
+.logo { display: flex; align-items: center; gap: 10px; }
+.logo-badge {
+  width: 34px; height: 34px; border-radius: 9px;
+  background: linear-gradient(135deg, var(--green), #00897b);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 900; color: #060a08; font-size: 18px;
+  box-shadow: 0 0 12px rgba(29,233,182,0.4);
+}
+.logo-title { font-weight: 800; font-size: 16px; }
+.logo-sub { font-size: 10px; color: var(--muted); letter-spacing: 1px; }
+.header-status { font-size: 12px; color: var(--green); }
+
+/* Main content */
+.main { flex: 1; overflow-y: auto; overflow-x: hidden; padding-bottom: 80px; }
+.view { display: none; padding: 16px; animation: fadeIn 0.25s ease; }
+.view.active { display: block; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Bottom nav */
+.bottom-nav {
+  position: fixed; bottom: 0; left: 0; right: 0;
+  display: flex; background: #060a08;
+  border-top: 1px solid var(--border);
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 20;
+}
+.nav-btn {
+  flex: 1; padding: 10px 4px 8px; background: none; border: none;
+  color: var(--muted); font-size: 20px; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+  transition: color 0.15s;
+}
+.nav-btn span { font-size: 10px; font-weight: 700; }
+.nav-btn.active { color: var(--green); }
+
+/* Radar */
+.radar-container { display: flex; flex-direction: column; align-items: center; margin: 4px 0 12px; }
+.radar-svg { width: 220px; height: 220px; }
+.radar-sweep { transform-origin: 100px 100px; animation: sweep 2.4s linear infinite; }
+@keyframes sweep { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+.radar-blip { animation: blip 1.4s ease-in-out infinite; }
+@keyframes blip {
+  0%, 100% { opacity: 0.85; r: 4; }
+  50% { opacity: 0.2; r: 6; }
+}
+.radar-label {
+  color: var(--green); font-size: 11px; letter-spacing: 2px;
+  font-weight: 700; margin-top: 6px;
+}
+
+.quick-stats {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0;
+}
+.stat-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px;
+}
+.stat-label { font-size: 10px; color: var(--muted); letter-spacing: 0.5px; }
+.stat-val { font-size: 16px; font-weight: 800; margin-top: 4px; color: var(--text); }
+.stat-val.up { color: var(--green); }
+.stat-val.down { color: var(--red); }
+
+.btn-primary {
+  width: 100%; padding: 14px; border-radius: 10px; border: none;
+  background: linear-gradient(135deg, var(--green), #00897b);
+  color: #060a08; font-weight: 800; font-size: 14px; cursor: pointer;
+  box-shadow: 0 4px 14px rgba(29,233,182,0.3);
+}
+.btn-primary:active { transform: scale(0.98); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.scan-results { margin-top: 16px; }
+.scan-row {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px; margin-bottom: 8px;
+  display: flex; justify-content: space-between; align-items: center;
+  cursor: pointer;
+}
+.scan-row:active { background: var(--card2); }
+.scan-symbol { font-weight: 800; font-size: 14px; }
+.scan-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.badge {
+  padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 800;
+}
+.badge.long { background: rgba(29,233,182,0.15); color: var(--green); }
+.badge.short { background: rgba(255,82,82,0.15); color: var(--red); }
+.badge.wait { background: rgba(255,213,79,0.15); color: var(--yellow); }
+
+/* List view */
+.list-header { margin-bottom: 12px; }
+#searchInput {
+  width: 100%; padding: 12px 14px; border-radius: 10px;
+  background: var(--card); border: 1px solid var(--border);
+  color: var(--text); font-size: 14px; outline: none;
+}
+#searchInput:focus { border-color: var(--green); }
+
+.token-list { display: flex; flex-direction: column; }
+.token-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 6px; border-bottom: 1px solid var(--border);
+  cursor: pointer; transition: background 0.1s;
+}
+.token-row:active { background: var(--card); }
+.token-rank { color: var(--muted2); width: 34px; font-weight: 700; font-size: 13px; }
+.token-info { flex: 1; min-width: 0; }
+.token-symbol { font-weight: 800; font-size: 15px; }
+.token-name { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.token-right { text-align: right; }
+.token-price { font-weight: 700; font-size: 13px; }
+.token-change { font-size: 11px; font-weight: 700; }
+.token-change.up { color: var(--green); }
+.token-change.down { color: var(--red); }
+
+/* RR view */
+.section-title {
+  font-size: 15px; color: var(--green); font-weight: 800;
+  letter-spacing: 1px; margin-bottom: 14px; text-transform: uppercase;
+}
+.input-group { margin-bottom: 12px; }
+.input-group label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.input-group input {
+  width: 100%; padding: 12px; border-radius: 8px;
+  background: var(--card2); border: 1px solid var(--border);
+  color: var(--text); font-size: 15px; outline: none;
+}
+.input-group input:focus { border-color: var(--green); }
+.rr-result {
+  margin-top: 20px; background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; padding: 20px;
+}
+.rr-big { font-size: 32px; font-weight: 900; color: var(--green); }
+.rr-grade { font-size: 16px; color: var(--yellow); font-weight: 800; margin-top: 6px; }
+.rr-detail { color: var(--muted); font-size: 12px; margin-top: 8px; }
+
+/* AI view */
+.ai-settings { margin-bottom: 12px; }
+.ai-settings details {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 10px; padding: 10px 14px;
+}
+.ai-settings summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+.ai-settings .hint { font-size: 11px; color: var(--muted); margin: 10px 0; line-height: 1.5; }
+.ai-settings input {
+  width: 100%; padding: 10px; border-radius: 8px;
+  background: var(--card2); border: 1px solid var(--border);
+  color: var(--text); font-size: 13px; margin-bottom: 8px;
+}
+.ai-settings button {
+  padding: 8px 16px; border-radius: 8px; border: none;
+  background: var(--green); color: #060a08; font-weight: 700; cursor: pointer;
+}
+
+.ai-chat {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 12px; padding: 12px; min-height: 200px;
+  max-height: 420px; overflow-y: auto; margin-bottom: 10px;
+}
+.ai-msg {
+  padding: 10px 12px; border-radius: 10px; margin-bottom: 8px;
+  font-size: 13px; line-height: 1.55; white-space: pre-wrap;
+}
+.ai-msg.ai-bot { background: var(--card2); color: var(--text); }
+.ai-msg.ai-user { background: rgba(29,233,182,0.15); color: var(--green); text-align: right; }
+.ai-input-row { display: flex; gap: 8px; }
+#aiInput {
+  flex: 1; padding: 12px 14px; border-radius: 10px;
+  background: var(--card2); border: 1px solid var(--border);
+  color: var(--text); font-size: 14px; outline: none;
+}
+#aiInput:focus { border-color: var(--green); }
+#btnAiSend {
+  width: 48px; height: 48px; border-radius: 10px; border: none;
+  background: var(--green); color: #060a08; font-size: 18px; font-weight: 900;
+  cursor: pointer;
+}
+
+/* Detail view */
+.detail-view {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: var(--bg); z-index: 30; overflow-y: auto;
+  padding-top: calc(16px + env(safe-area-inset-top));
+  padding-bottom: 100px;
+  display: none;
+}
+.detail-view.active { display: block; }
+.back-btn {
+  background: var(--card); border: 1px solid var(--border);
+  color: var(--green); padding: 10px 16px; border-radius: 10px;
+  font-weight: 700; margin-bottom: 12px; cursor: pointer; font-size: 13px;
+}
+.detail-header {
+  display: flex; justify-content: space-between; align-items: baseline;
+  margin-bottom: 12px;
+}
+.detail-header h2 { font-size: 22px; font-weight: 900; }
+.detail-price { font-size: 20px; font-weight: 800; color: var(--green); }
+
+.chart-container {
+  width: 100%; height: 300px; border-radius: 12px; overflow: hidden;
+  background: var(--card); border: 1px solid var(--border); margin-bottom: 12px;
+}
+
+.signal-card {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 14px; padding: 16px; margin-bottom: 12px;
+}
+.signal-dir { font-size: 22px; font-weight: 900; margin-bottom: 10px; }
+.signal-dir.long { color: var(--green); }
+.signal-dir.short { color: var(--red); }
+.signal-dir.wait { color: var(--yellow); }
+.signal-row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 13px; }
+.signal-row .label { color: var(--muted); }
+.signal-row .val { font-weight: 700; color: var(--text); font-family: ui-monospace, monospace; }
+.signal-row .val.red { color: var(--red); }
+.signal-row .val.green { color: var(--green); }
+.signal-reasons {
+  margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border);
+}
+.signal-reason { font-size: 12px; color: var(--muted); padding: 3px 0; }
+
+.disclaimer {
+  color: var(--muted2); font-size: 11px; text-align: center;
+  padding: 16px 8px; line-height: 1.6;
+}
+.loading {
+  text-align: center; color: var(--muted); padding: 40px 0; font-size: 13px;
+}
+.spinner {
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 2px solid var(--border); border-top-color: var(--green);
+  animation: spin 0.7s linear infinite; margin: 0 auto 12px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="logo">
+    <div class="logo-badge">Q</div>
+    <div>
+      <div class="logo-title">Qubic</div>
+      <div class="logo-sub">REAL-TIME ANALYZER</div>
+    </div>
+  </div>
+  <div class="header-status" id="headerStatus">● live</div>
+</header>
+
+<main class="main">
+
+  <!-- RADAR -->
+  <section id="view-radar" class="view active">
+    <div class="radar-container">
+      <svg class="radar-svg" viewBox="0 0 200 200">
+        <circle cx="100" cy="100" r="90" fill="none" stroke="#1de9b6" stroke-opacity="0.12"/>
+        <circle cx="100" cy="100" r="62" fill="none" stroke="#1de9b6" stroke-opacity="0.2"/>
+        <circle cx="100" cy="100" r="34" fill="none" stroke="#1de9b6" stroke-opacity="0.3"/>
+        <line x1="100" y1="10" x2="100" y2="190" stroke="#1de9b6" stroke-opacity="0.1"/>
+        <line x1="10" y1="100" x2="190" y2="100" stroke="#1de9b6" stroke-opacity="0.1"/>
+        <g class="radar-sweep">
+          <line x1="100" y1="100" x2="100" y2="10" stroke="#1de9b6" stroke-width="2.5"/>
+          <circle cx="100" cy="100" r="4" fill="#1de9b6"/>
+        </g>
+        <circle class="radar-blip" cx="145" cy="60" r="4" fill="#ffd54f"/>
+        <circle class="radar-blip" cx="62" cy="140" r="4" fill="#ffd54f" style="animation-delay:0.5s"/>
+        <circle class="radar-blip" cx="135" cy="150" r="4" fill="#ffd54f" style="animation-delay:1s"/>
+      </svg>
+      <div class="radar-label">QUBIC MEMINDAI PASAR…</div>
+    </div>
+
+    <div class="quick-stats">
+      <div class="stat-card">
+        <div class="stat-label">TOTAL TOKEN</div>
+        <div class="stat-val" id="statTotal">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">GAINERS 24H</div>
+        <div class="stat-val up" id="statGainers">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">LOSERS 24H</div>
+        <div class="stat-val down" id="statLosers">—</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">SINYAL AKTIF</div>
+        <div class="stat-val" id="statSignals">—</div>
+      </div>
+    </div>
+
+    <button class="btn-primary" id="btnScanTop">🔍 Scan Top 10 Sekarang</button>
+    <div class="scan-results" id="scanResults"></div>
+  </section>
+
+  <!-- LIST -->
+  <section id="view-list" class="view">
+    <div class="list-header">
+      <input type="text" id="searchInput" placeholder="Cari token (BTC, ETH, SOL…)">
+    </div>
+    <div class="token-list" id="tokenList">
+      <div class="loading"><div class="spinner"></div>Memuat data pasar…</div>
+    </div>
+  </section>
+
+  <!-- RR -->
+  <section id="view-rr" class="view">
+    <h2 class="section-title">Risk / Reward Calculator</h2>
+    <div class="input-group">
+      <label>Harga Entry</label>
+      <input type="number" id="rrEntry" value="100" step="any">
+    </div>
+    <div class="input-group">
+      <label>Stop Loss</label>
+      <input type="number" id="rrStop" value="95" step="any">
+    </div>
+    <div class="input-group">
+      <label>Take Profit</label>
+      <input type="number" id="rrTarget" value="115" step="any">
+    </div>
+    <div class="rr-result" id="rrResult"></div>
+  </section>
+
+  <!-- AI -->
+  <section id="view-ai" class="view">
+    <h2 class="section-title">Qubic AI</h2>
+    <div class="ai-settings">
+      <details>
+        <summary>⚙️ Pengaturan AI (opsional)</summary>
+        <p class="hint">Default: analisis lokal 100% gratis. Untuk pakai LLM (Gemini Flash, DeepSeek, dll.) daftar gratis di openrouter.ai, buat API key, tempel di sini.</p>
+        <input type="password" id="openrouterKey" placeholder="sk-or-v1-...">
+        <button id="btnSaveKey">Simpan Key</button>
+      </details>
+    </div>
+    <div class="ai-chat" id="aiChat">
+      <div class="ai-msg ai-bot">Halo! Saya Qubic AI 👋
+
+Buka tab List → pilih token → lihat detail analisisnya. Setelah itu kamu bisa tanya apa saja tentang token tersebut di sini, atau tanya hal umum soal crypto.
+
+Contoh: "apa sinyal BTC sekarang?", "jelaskan FVG", "bagaimana cara baca order block?"</div>
+    </div>
+    <div class="ai-input-row">
+      <input type="text" id="aiInput" placeholder="Tanya tentang crypto…">
+      <button id="btnAiSend">➤</button>
+    </div>
+  </section>
+
+  <!-- DETAIL (overlay) -->
+  <section id="view-detail" class="detail-view">
+    <button class="back-btn" id="btnBack">← Kembali</button>
+    <div class="detail-header">
+      <h2 id="detailSymbol">BTC/USDT</h2>
+      <div class="detail-price" id="detailPrice">$0</div>
+    </div>
+    <div class="chart-container" id="chartContainer"></div>
+    <div id="detailSignal"></div>
+    <div class="disclaimer">⚠️ Qubic hanya memberi informasi analitis. Bukan nasihat finansial. Tidak ada eksekusi order.</div>
+  </section>
+
+</main>
+
+<nav class="bottom-nav">
+  <button data-view="radar" class="nav-btn active">📡<span>Radar</span></button>
+  <button data-view="list" class="nav-btn">📋<span>List</span></button>
+  <button data-view="rr" class="nav-btn">⚖️<span>R:R</span></button>
+  <button data-view="ai" class="nav-btn">🤖<span>AI</span></button>
+</nav>
+
+<script>
+// ============================================================
+// QUBIC — Crypto Futures Analyzer
+// Single-file web app. Runs entirely in the browser.
+// ============================================================
+
+const $ = (id) => document.getElementById(id);
+const fmt = (n, d = 4) => (isFinite(n) ? n.toFixed(d) : '—');
+const fmtPrice = (n) => {
+  if (n >= 1000) return '$' + n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+  if (n >= 1) return '$' + n.toLocaleString('en-US', { maximumFractionDigits: 4 });
+  return '$' + n.toLocaleString('en-US', { maximumFractionDigits: 8 });
+};
+
+// ---------- STATE ----------
+const state = {
+  tokens: [],
+  selectedToken: null,
+  selectedSignal: null,
+  candles: [],
+  currentChart: null,
+  currentSeries: null,
+  currentWsClose: null,
+  orKey: localStorage.getItem('qubic_or_key') || '',
+};
+
+// ---------- DATA LAYER ----------
+async function fetchTop100() {
+  const r = await fetch('https://api.coincap.io/v2/assets?limit=100');
+  if (!r.ok) throw new Error('CoinCap failed: ' + r.status);
+  const j = await r.json();
+  return j.data.map((a, i) => ({
+    rank: i + 1,
+    id: a.id,
+    symbol: a.symbol.toUpperCase(),
+    name: a.name,
+    pair: a.symbol.toUpperCase() + 'USDT',
+    price: parseFloat(a.priceUsd),
+    change24h: parseFloat(a.changePercent24Hr) || 0,
+  }));
+}
+
+async function fetchKlines(symbol, interval = '15m', limit = 200) {
+  const url = `https://fapi.binance.com/fapi/v1/klines?symbol=${symbol}&interval=${interval}&limit=${limit}`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('Binance klines failed');
+  const d = await r.json();
+  return d.map(k => ({
+    time: k[0],
+    open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5],
+  }));
+}
+
+function subscribeKline(symbol, interval, onCandle) {
+  const stream = `${symbol.toLowerCase()}@kline_${interval}`;
+  const ws = new WebSocket(`wss://fstream.binance.com/market/stream?streams=${stream}`);
+  ws.onmessage = (ev) => {
+    const msg = JSON.parse(ev.data);
+    const k = msg?.data?.k;
+    if (!k) return;
+    onCandle({
+      time: k.t, open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v,
+    }, k.x);
+  };
+  ws.onerror = () => console.warn('WS error for', symbol);
+  return () => ws.close();
+}
+
+// ---------- ENGINE: SMC ----------
+function detectOrderBlocks(candles) {
+  const obs = [];
+  for (let i = 2; i < candles.length - 2; i++) {
+    const c = candles[i], next = candles[i + 1];
+    if (c.close < c.open && next.close > c.high) obs.push({ type: 'bullish', top: c.high, bottom: c.low });
+    if (c.close > c.open && next.close < c.low) obs.push({ type: 'bearish', top: c.high, bottom: c.low });
+  }
+  return obs.slice(-5);
+}
+
+function detectFVG(candles) {
+  const fvgs = [];
+  for (let i = 1; i < candles.length - 1; i++) {
+    const left = candles[i - 1], right = candles[i + 1];
+    if (left.high < right.low) fvgs.push({ type: 'bullish', top: right.low, bottom: left.high });
+    if (left.low > right.high) fvgs.push({ type: 'bearish', top: left.low, bottom: right.high });
+  }
+  return fvgs.slice(-5);
+}
+
+function detectLiquiditySweeps(candles, lookback = 20) {
+  const sweeps = [];
+  for (let i = lookback; i < candles.length; i++) {
+    const win = candles.slice(i - lookback, i);
+    const hi = Math.max(...win.map(c => c.high));
+    const lo = Math.min(...win.map(c => c.low));
+    const c = candles[i];
+    if (c.high > hi && c.close < hi) sweeps.push({ side: 'above', level: hi });
+    if (c.low < lo && c.close > lo) sweeps.push({ side: 'below', level: lo });
+  }
+  return sweeps.slice(-3);
+}
+
+function detectBOS(candles, lookback = 10) {
+  const bos = [];
+  for (let i = lookback; i < candles.length; i++) {
+    const prevHi = Math.max(...candles.slice(i - lookback, i).map(c => c.high));
+    const prevLo = Math.min(...candles.slice(i - lookback, i).map(c => c.low));
+    const c = candles[i];
+    if (c.close > prevHi) bos.push({ direction: 'bullish', level: prevHi });
+    if (c.close < prevLo) bos.push({ direction: 'bearish', level: prevLo });
+  }
+  return bos.slice(-2);
+}
+
+// ---------- ENGINE: INDICATORS ----------
+function ema(values, period) {
+  const k = 2 / (period + 1);
+  const out = [];
+  values.forEach((v, i) => out.push(i === 0 ? v : v * k + out[i - 1] * (1 - k)));
+  return out;
+}
+
+function rsi(closes, period = 14) {
+  if (closes.length < period + 1) return 50;
+  let g = 0, l = 0;
+  for (let i = closes.length - period; i < closes.length; i++) {
+    const d = closes[i] - closes[i - 1];
+    if (d >= 0) g += d; else l -= d;
+  }
+  return 100 - 100 / (1 + g / (l || 1e-9));
+}
+
+function supportResistance(candles) {
+  const recent = candles.slice(-50);
+  return {
+    resistances: recent.map(c => c.high).sort((a, b) => b - a).slice(0, 3),
+    supports: recent.map(c => c.low).sort((a, b) => a - b).slice(0, 3),
+  };
+}
+
+function volumeSpike(candles) {
+  const avg = candles.slice(-20).reduce((s, c) => s + c.volume, 0) / 20;
+  return candles[candles.length - 1].volume > avg * 1.8;
+}
+
+// ---------- ENGINE: SIGNAL ----------
+function generateSignal(candles) {
+  if (candles.length < 30) return null;
+  const closes = candles.map(c => c.close);
+  const price = closes[closes.length - 1];
+  const atr = candles.slice(-14).reduce((s, c) => s + (c.high - c.low), 0) / 14;
+
+  const fast = ema(closes, 9).pop();
+  const slow = ema(closes, 21).pop();
+  const trend = fast > slow && price > fast ? 'bullish' : fast < slow && price < fast ? 'bearish' : 'sideways';
+  const rsiVal = rsi(closes, 14);
+  const volSpike = volumeSpike(candles);
+  const { supports, resistances } = supportResistance(candles);
+  const obs = detectOrderBlocks(candles);
+  const fvgs = detectFVG(candles);
+  const sweeps = detectLiquiditySweeps(candles);
+  const bos = detectBOS(candles);
+
+  let long = 0, short = 0;
+  const reasons = [];
+
+  if (trend === 'bullish') { long += 25; reasons.push('Tren bullish (EMA 9 > EMA 21)'); }
+  if (trend === 'bearish') { short += 25; reasons.push('Tren bearish (EMA 9 < EMA 21)'); }
+  if (rsiVal < 35) { long += 15; reasons.push(`RSI oversold (${rsiVal.toFixed(1)})`); }
+  if (rsiVal > 65) { short += 15; reasons.push(`RSI overbought (${rsiVal.toFixed(1)})`); }
+  if (volSpike) { long += 10; short += 10; reasons.push('Volume spike terdeteksi'); }
+
+  const lastBOS = bos[bos.length - 1];
+  if (lastBOS?.direction === 'bullish') { long += 20; reasons.push(`BOS bullish @ ${fmt(lastBOS.level, 2)}`); }
+  if (lastBOS?.direction === 'bearish') { short += 20; reasons.push(`BOS bearish @ ${fmt(lastBOS.level, 2)}`); }
+
+  const lastSweep = sweeps[sweeps.length - 1];
+  if (lastSweep?.side === 'below') { long += 15; reasons.push('Liquidity sweep di bawah swing low'); }
+  if (lastSweep?.side === 'above') { short += 15; reasons.push('Liquidity sweep di atas swing high'); }
+
+  if (obs.some(o => o.type === 'bullish' && price >= o.bottom && price <= o.top)) {
+    long += 15; reasons.push('Harga di zona Bullish Order Block');
+  }
+  if (obs.some(o => o.type === 'bearish' && price >= o.bottom && price <= o.top)) {
+    short += 15; reasons.push('Harga di zona Bearish Order Block');
+  }
+  if (fvgs.some(f => f.type === 'bullish' && price >= f.bottom && price <= f.top)) {
+    long += 10; reasons.push('Harga mengisi Bullish FVG');
+  }
+  if (fvgs.some(f => f.type === 'bearish' && price >= f.bottom && price <= f.top)) {
+    short += 10; reasons.push('Harga mengisi Bearish FVG');
+  }
+
+  let direction = 'WAIT';
+  let confidence = 0;
+  if (long > short && long >= 40) { direction = 'LONG'; confidence = Math.min(long, 95); }
+  else if (short > long && short >= 40) { direction = 'SHORT'; confidence = Math.min(short, 95); }
+
+  const entryZone = direction === 'LONG'
+    ? [price - atr * 0.5, price + atr * 0.2]
+    : direction === 'SHORT'
+      ? [price - atr * 0.2, price + atr * 0.5]
+      : [price - atr * 0.3, price + atr * 0.3];
+
+  const stopLoss = direction === 'LONG'
+    ? Math.min(...supports.slice(0, 1).concat(price - atr * 1.5))
+    : direction === 'SHORT'
+      ? Math.max(...resistances.slice(0, 1).concat(price + atr * 1.5))
+      : price;
+
+  const risk = Math.abs(price - stopLoss) || atr;
+  const takeProfits = direction === 'LONG'
+    ? [price + risk * 1.5, price + risk * 2.5, price + risk * 4]
+    : direction === 'SHORT'
+      ? [price - risk * 1.5, price - risk * 2.5, price - risk * 4]
+      : [price];
+
+  return { direction, confidence, entryZone, stopLoss, takeProfits, reasons };
+}
+
+// ============================================================
+// UI RENDER
+// ============================================================
+
+function renderTokenList(filter = '') {
+  const list = $('tokenList');
+  const q = filter.trim().toLowerCase();
+  const filtered = q
+    ? state.tokens.filter(t => t.symbol.toLowerCase().includes(q) || t.name.toLowerCase().includes(q))
+    : state.tokens;
+
+  if (!filtered.length) {
+    list.innerHTML = '<div class="loading">Tidak ada token yang cocok.</div>';
+    return;
+  }
+
+  list.innerHTML = filtered.map(t => {
+    const cls = t.change24h >= 0 ? 'up' : 'down';
+    const sign = t.change24h >= 0 ? '+' : '';
+    return `<div class="token-row" data-pair="${t.pair}" data-symbol="${t.symbol}">
+      <div class="token-rank">#${t.rank}</div>
+      <div class="token-info">
+        <div class="token-symbol">${t.symbol}</div>
+        <div class="token-name">${t.name}</div>
+      </div>
+      <div class="token-right">
+        <div class="token-price">${fmtPrice(t.price)}</div>
+        <div class="token-change ${cls}">${sign}${t.change24h.toFixed(2)}%</div>
+      </div>
+    </div>`;
+  }).join('');
+
+  list.querySelectorAll('.token-row').forEach(el => {
+    el.addEventListener('click', () => openDetail(el.dataset.symbol, el.dataset.pair));
+  });
+}
+
+function updateStats() {
+  const t = state.tokens;
+  if (!t.length) return;
+  const gainers = t.filter(x => x.change24h > 0).length;
+  const losers = t.filter(x => x.change24h < 0).length;
+  $('statTotal').textContent = t.length;
+  $('statGainers').textContent = gainers;
+  $('statLosers').textContent = losers;
+}
+
+function renderSignalCard(signal, token, price) {
+  const dirClass = signal.direction === 'LONG' ? 'long' : signal.direction === 'SHORT' ? 'short' : 'wait';
+  const dirLabel = signal.direction === 'WAIT'
+    ? 'WAIT · tidak ada konfluensi kuat'
+    : `${signal.direction} · ${signal.confidence}% confidence`;
+
+  const html = `
+    <div class="signal-card">
+      <div class="signal-dir ${dirClass}">${dirLabel}</div>
+      <div class="signal-row">
+        <span class="label">Harga saat ini</span>
+        <span class="val">${fmtPrice(price)}</span>
+      </div>
+      <div class="signal-row">
+        <span class="label">Zona Entry</span>
+        <span class="val">${fmt(signal.entryZone[0])} – ${fmt(signal.entryZone[1])}</span>
+      </div>
+      <div class="signal-row">
+        <span class="label">Stop Loss</span>
+        <span class="val red">${fmt(signal.stopLoss)}</span>
+      </div>
+      <div class="signal-row">
+        <span class="label">Take Profit</span>
+        <span class="val green">${signal.takeProfits.map(n => fmt(n)).join(' / ')}</span>
+      </div>
+      <div class="signal-reasons">
+        ${signal.reasons.map(r => `<div class="signal-reason">• ${r}</div>`).join('')}
+      </div>
+    </div>`;
+  $('detailSignal').innerHTML = html;
+}
+
+// ============================================================
+// DETAIL VIEW + CHART
+// ============================================================
+
+async function openDetail(symbol, pair) {
+  const token = state.tokens.find(t => t.symbol === symbol);
+  if (!token) return;
+  state.selectedToken = token;
+
+  $('view-detail').classList.add('active');
+  $('detailSymbol').textContent = `${symbol}/USDT`;
+  $('detailPrice').textContent = fmtPrice(token.price);
+  $('detailSignal').innerHTML = '<div class="loading"><div class="spinner"></div>Memuat data & analisis…</div>';
+
+  // Destroy old chart
+  if (state.currentChart) {
+    try { state.currentChart.remove(); } catch (e) {}
+    state.currentChart = null;
+    state.currentSeries = null;
+  }
+  // Close old WS
+  if (state.currentWsClose) {
+    try { state.currentWsClose(); } catch (e) {}
+    state.currentWsClose = null;
+  }
+
+  try {
+    const klines = await fetchKlines(pair, '15m', 200);
+    state.candles = klines;
+
+    // Init chart
+    const container = $('chartContainer');
+    container.innerHTML = '';
+    state.currentChart = LightweightCharts.createChart(container, {
+      layout: {
+        background: { color: '#0f1a16' },
+        textColor: '#8aa89c',
+      },
+      grid: {
+        vertLines: { color: '#1a2a24' },
+        horzLines: { color: '#1a2a24' },
+      },
+      timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#1a2a24' },
+      rightPriceScale: { borderColor: '#1a2a24' },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      width: container.clientWidth,
+      height: 300,
+    });
+    state.currentSeries = state.currentChart.addCandlestickSeries({
+      upColor: '#1de9b6', downColor: '#ff5252',
+      borderUpColor: '#1de9b6', borderDownColor: '#ff5252',
+      wickUpColor: '#1de9b6', wickDownColor: '#ff5252',
+    });
+
+    const chartData = klines.map(k => ({
+      time: Math.floor(k.time / 1000),
+      open: k.open, high: k.high, low: k.low, close: k.close,
+    }));
+    state.currentSeries.setData(chartData);
+    state.currentChart.timeScale().fitContent();
+
+    // Generate signal
+    const signal = generateSignal(klines);
+    state.selectedSignal = signal;
+    const price = klines[klines.length - 1].close;
+    $('detailPrice').textContent = fmtPrice(price);
+    if (signal) renderSignalCard(signal, token, price);
+
+    // Subscribe real-time
+    state.currentWsClose = subscribeKline(pair, '15m', (c) => {
+      // Update candle array
+      const last = state.candles[state.candles.length - 1];
+      if (last && last.time === c.time) {
+        state.candles[state.candles.length - 1] = c;
+      } else {
+        state.candles.push(c);
+        if (state.candles.length > 300) state.candles.shift();
+      }
+      // Update chart
+      if (state.currentSeries) {
+        state.currentSeries.update({
+          time: Math.floor(c.time / 1000),
+          open: c.open, high: c.high, low: c.low, close: c.close,
+        });
+      }
+      $('detailPrice').textContent = fmtPrice(c.close);
+      // Recompute signal every closed candle
+      const sig = generateSignal(state.candles);
+      if (sig) {
+        state.selectedSignal = sig;
+        renderSignalCard(sig, token, c.close);
+      }
+    });
+
+    // Resize chart on orientation change
+    window.addEventListener('resize', () => {
+      if (state.currentChart) {
+        state.currentChart.applyOptions({ width: container.clientWidth });
+      }
+    }, { once: true });
+
+  } catch (err) {
+    $('detailSignal').innerHTML = `<div class="loading">Gagal memuat data: ${err.message}</div>`;
+  }
+}
+
+// ============================================================
+// SCAN TOP 10
+// ============================================================
+
+async function scanTop10() {
+  const btn = $('btnScanTop');
+  const out = $('scanResults');
+  btn.disabled = true;
+  btn.textContent = '⏳ Memindai…';
+  out.innerHTML = '<div class="loading"><div class="spinner"></div>Menganalisis 10 token teratas…</div>';
+
+  const top = state.tokens.slice(0, 10);
+  const results = [];
+  for (const t of top) {
+    try {
+      const klines = await fetchKlines(t.pair, '15m', 100);
+      const sig = generateSignal(klines);
+      if (sig) results.push({ token: t, signal: sig });
+    } catch (e) {
+      console.warn('Skip', t.symbol, e.message);
+    }
+    // slight delay to avoid burst
+    await new Promise(r => setTimeout(r, 150));
+  }
+
+  if (!results.length) {
+    out.innerHTML = '<div class="loading">Tidak ada hasil. Coba lagi.</div>';
+  } else {
+    results.sort((a, b) => b.signal.confidence - a.signal.confidence);
+    out.innerHTML = results.map(({ token, signal }) => {
+      const cls = signal.direction === 'LONG' ? 'long' : signal.direction === 'SHORT' ? 'short' : 'wait';
+      return `<div class="scan-row" data-symbol="${token.symbol}" data-pair="${token.pair}">
+        <div>
+          <div class="scan-symbol">${token.symbol}/USDT</div>
+          <div class="scan-meta">${fmtPrice(token.price)} · ${signal.reasons[0] || 'tidak ada sinyal kuat'}</div>
+        </div>
+        <span class="badge ${cls}">${signal.direction}${signal.confidence ? ' ' + signal.confidence + '%' : ''}</span>
+      </div>`;
+    }).join('');
+    out.querySelectorAll('.scan-row').forEach(el => {
+      el.addEventListener('click', () => openDetail(el.dataset.symbol, el.dataset.pair));
+    });
+  }
+
+  btn.disabled = false;
+  btn.textContent = '🔍 Scan Top 10 Sekarang';
+  $('statSignals').textContent = results.filter(r => r.signal.direction !== 'WAIT').length;
+}
+
+// ============================================================
+// RISK/REWARD
+// ============================================================
+
+function updateRR() {
+  const entry = parseFloat($('rrEntry').value);
+  const stop = parseFloat($('rrStop').value);
+  const target = parseFloat($('rrTarget').value);
+  if (!isFinite(entry) || !isFinite(stop) || !isFinite(target)) {
+    $('rrResult').innerHTML = '<div class="rr-detail">Masukkan angka yang valid.</div>';
+    return;
+  }
+  const risk = Math.abs(entry - stop);
+  const reward = Math.abs(target - entry);
+  const rr = reward / (risk || 1e-9);
+  const grade = rr >= 3 ? 'A' : rr >= 2 ? 'B' : rr >= 1.5 ? 'C' : 'D';
+  const gradeColor = { A: '#1de9b6', B: '#8bc34a', C: '#ffd54f', D: '#ff5252' }[grade];
+  const direction = target > entry ? 'LONG' : 'SHORT';
+
+  $('rrResult').innerHTML = `
+    <div class="rr-big">${rr.toFixed(2)} : 1</div>
+    <div class="rr-grade" style="color:${gradeColor}">Grade ${grade} · ${direction}</div>
+    <div class="rr-detail">Risiko per unit: $${risk.toFixed(4)}</div>
+    <div class="rr-detail">Reward per unit: $${reward.toFixed(4)}</div>
+    <div class="rr-detail" style="margin-top:12px">
+      ${rr >= 2 ? '✅ Setup layak dipertimbangkan.' : rr >= 1.5 ? '⚠️ Setup marginal, hati-hati.' : '❌ Risiko terlalu besar dibanding reward.'}
+    </div>`;
+}
+
+// ============================================================
+// AI
+// ============================================================
+
+function localAIResponse(prompt) {
+  const p = prompt.toLowerCase();
+  const sig = state.selectedSignal;
+  const tok = state.selectedToken;
+
+  // Greetings
+  if (/\b(halo|hi|hai|hello|hey)\b/.test(p)) {
+    return 'Halo! 👋 Buka tab List → pilih token → lihat sinyalnya di detail. Setelah itu tanya apa saja tentang token tersebut, atau tanya konsep umum seperti "apa itu FVG?" atau "cara baca order block".';
+  }
+
+  // Concept questions
+  if (p.includes('order block') || p.includes(' ob ')) {
+    return '📚 Order Block (OB) adalah zona harga di mana institusi besar menempatkan order besar. Bullish OB terbentuk dari candle bearish terakhir sebelum harga naik kencang; Bearish OB sebaliknya. Saat harga kembali ke zona OB, sering muncul reaksi kuat. Qubic mendeteksi OB lalu menandai jika harga sedang berada di dalamnya.';
+  }
+  if (p.includes('fvg') || p.includes('fair value gap')) {
+    return '📚 Fair Value Gap (FVG) adalah celah harga antara high candle sebelumnya dan low candle berikutnya yang tidak terisi. FVG sering bertindak seperti magnet — harga cenderung kembali mengisi celah sebelum lanjut tren. Qubic mendeteksi FVG dan memberi tahu saat harga mengisinya.';
+  }
+  if (p.includes('bos') || p.includes('break of structure')) {
+    return '📚 Break of Structure (BOS) adalah momen ketika harga menembus swing high atau swing low sebelumnya — tanda bahwa struktur pasar berubah. BOS bullish = potensi tren naik; BOS bearish = potensi tren turun. Qubic menandai BOS terbaru sebagai salah satu faktor sinyal.';
+  }
+  if (p.includes('liquidity sweep') || p.includes('sweep')) {
+    return '📚 Liquidity Sweep terjadi ketika harga menembus sementara swing high/low untuk memicu stop-loss, lalu berbalik cepat. Ini sering menjadi awal reversal. Qubic mendeteksi pola ini sebagai konfirmasi potensial.';
+  }
+  if (p.includes('rsi')) {
+    return '📚 RSI (Relative Strength Index) mengukur momentum 0–100. RSI < 30 = oversold (potensi naik), RSI > 70 = overbought (potensi turun). Qubic pakai RSI 14 periode sebagai salah satu faktor sinyal.';
+  }
+  if (p.includes('stop loss') || p.includes(' sl ')) {
+    return '📚 Stop Loss (SL) adalah level harga di mana kamu keluar dari posisi untuk membatasi kerugian. Qubic menempatkan SL di bawah support terdekat (untuk LONG) atau di atas resistance (untuk SHORT), lalu menambah buffer berbasis ATR agar tidak mudah kena wick.';
+  }
+
+  // Needs context
+  if (!sig || !tok) {
+    return 'Untuk pertanyaan spesifik soal sinyal, pilih token dulu: buka tab List → klik token (mis. BTC) → tunggu analisis muncul. Setelah itu kembali ke sini dan tanya lagi.';
+  }
+
+  const dir = sig.direction;
+  const price = state.candles.length ? state.candles[state.candles.length - 1].close : tok.price;
+
+  if (p.includes('beli') || p.includes('long') || p.includes('entry') || p.includes('masuk')) {
+    if (dir === 'LONG') {
+      return `Untuk ${tok.symbol}: engine melihat sinyal LONG (${sig.confidence}%).\n\n📌 Zona entry: ${fmt(sig.entryZone[0])} – ${fmt(sig.entryZone[1])}\n🛑 Stop loss: ${fmt(sig.stopLoss)}\n🎯 Take profit: ${sig.takeProfits.map(n => fmt(n)).join(' / ')}\n\nAlasan utama:\n${sig.reasons.slice(0, 4).map(r => '• ' + r).join('\n')}\n\n⚠️ Bukan nasihat finansial.`;
+    }
+    if (dir === 'SHORT') {
+      return `Sinyal ${tok.symbol} saat ini SHORT (${sig.confidence}%), bukan LONG. Kalau ingin ikut arah tren, entry ideal di zona ${fmt(sig.entryZone[0])} – ${fmt(sig.entryZone[1])}, SL di ${fmt(sig.stopLoss)}.`;
+    }
+    return `Sinyal ${tok.symbol} saat ini WAIT — belum ada konfluensi kuat. Sebaiknya tunggu konfirmasi arah.`;
+  }
+
+  if (p.includes('jual') || p.includes('short')) {
+    if (dir === 'SHORT') {
+      return `Sinyal SHORT terkonfirmasi untuk ${tok.symbol} (${sig.confidence}%).\n\n📌 Entry: ${fmt(sig.entryZone[0])} – ${fmt(sig.entryZone[1])}\n🛑 Stop loss: ${fmt(sig.stopLoss)}\n🎯 Take profit: ${sig.takeProfits.map(n => fmt(n)).join(' / ')}`;
+    }
+    return `Sinyal ${tok.symbol} saat ini ${dir}, bukan SHORT.`;
+  }
+
+  if (p.includes('analisis') || p.includes('review') || p.includes('gimana') || p.includes('bagaimana')) {
+    const dirLabel = dir === 'WAIT' ? 'WAIT (belum ada sinyal kuat)' : `${dir} (${sig.confidence}%)`;
+    return `📊 Review ${tok.name} (${tok.symbol}/USDT)\n\nHarga: ${fmtPrice(price)}\nSinyal: ${dirLabel}\n\nFaktor teknikal:\n${sig.reasons.map(r => '• ' + r).join('\n')}\n\nLevel kunci:\n• Entry: ${fmt(sig.entryZone[0])} – ${fmt(sig.entryZone[1])}\n• SL: ${fmt(sig.stopLoss)}\n• TP: ${sig.takeProfits.map(n => fmt(n)).join(' / ')}\n\n⚠️ Bukan nasihat finansial.`;
+  }
+
+  if (p.includes('tp') || p.includes('take profit') || p.includes('target')) {
+    return `Take profit ${tok.symbol}:\n• TP1: ${fmt(sig.takeProfits[0])} (1.5R)\n• TP2: ${fmt(sig.takeProfits[1])} (2.5R)\n• TP3: ${fmt(sig.takeProfits[2])} (4R)\n\nBerdasarkan ATR + struktur. Bukan nasihat finansial.`;
+  }
+
+  // Default: summarize
+  return `Sinyal ${tok.symbol} saat ini: ${dir}${sig.confidence ? ' (' + sig.confidence + '%)' : ''}\n\nCoba tanya dengan kata kunci: "analisis", "entry", "tp", "sl", atau "review".\n\nFaktor utama: ${sig.reasons[0] || 'tidak ada sinyal kuat'}`;
+}
+
+async function askOpenRouter(prompt) {
+  const sig = state.selectedSignal;
+  const tok = state.selectedToken;
+  const context = sig && tok
+    ? `Pair: ${tok.symbol}/USDT\nHarga: ${state.candles[state.candles.length - 1]?.close}\nSinyal engine: ${sig.direction} (${sig.confidence}%)\nEntry: ${sig.entryZone.map(n => fmt(n)).join(' – ')}\nSL: ${fmt(sig.stopLoss)}\nTP: ${sig.takeProfits.map(n => fmt(n)).join(' / ')}\nAlasan: ${sig.reasons.join('; ')}`
+    : 'Belum ada token yang dipilih.';
+
+  const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer ' + state.orKey,
+      'Content-Type': 'application/json',
+      'HTTP-Referer': 'https://qubic.local',
+      'X-Title': 'Qubic',
+    },
+    body: JSON.stringify({
+      model: 'google/gemini-2.0-flash-exp:free',
+      messages: [
+        { role: 'system', content: 'Kamu Qubic AI, analis crypto futures. Jawab ringkas dalam Bahasa Indonesia. Sebutkan bahwa ini bukan nasihat finansial. Jangan mengarang angka di luar konteks.' },
+        { role: 'user', content: `Konteks:\n${context}\n\nPertanyaan: ${prompt}` },
+      ],
+      max_tokens: 500,
+      temperature: 0.3,
+    }),
+  });
+  if (!res.ok) throw new Error('OpenRouter ' + res.status);
+  const j = await res.json();
+  return j.choices?.[0]?.message?.content || 'Tidak ada respons.';
+}
+
+function appendAIMessage(text, isUser = false) {
+  const chat = $('aiChat');
+  const div = document.createElement('div');
+  div.className = 'ai-msg ' + (isUser ? 'ai-user' : 'ai-bot');
+  div.textContent = text;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+async function sendAI() {
+  const input = $('aiInput');
+  const prompt = input.value.trim();
+  if (!prompt) return;
+  input.value = '';
+  appendAIMessage(prompt, true);
+
+  // If user has key, use OpenRouter; else local
+  if (state.orKey) {
+    appendAIMessage('…', false);
+    const chat = $('aiChat');
+    try {
+      const answer = await askOpenRouter(prompt);
+      chat.lastChild.textContent = answer;
+    } catch (e) {
+      chat.lastChild.textContent = '⚠️ Gagal memanggil AI: ' + e.message + '\nFallback ke analisis lokal:\n\n' + localAIResponse(prompt);
+    }
+  } else {
+    // Simulate typing delay
+    appendAIMessage('…', false);
+    const chat = $('aiChat');
+    setTimeout(() => {
+      chat.lastChild.textContent = localAIResponse(prompt);
+    }, 350);
+  }
+}
+
+// ============================================================
+// NAVIGATION
+// ============================================================
+
+function switchView(name) {
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  $('view-' + name).classList.add('active');
+  const navBtn = document.querySelector(`.nav-btn[data-view="${name}"]`);
+  if (navBtn) navBtn.classList.add('active');
+  // Close detail view when switching
+  $('view-detail').classList.remove('active');
+  // Close WS if switching away from detail
+  if (state.currentWsClose) {
+    try { state.currentWsClose(); } catch (e) {}
+    state.currentWsClose = null;
+  }
+}
+
+// ============================================================
+// INIT
+// ============================================================
+
+async function init() {
+  // Nav handlers
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  // Back button
+  $('btnBack').addEventListener('click', () => {
+    $('view-detail').classList.remove('active');
+    if (state.currentWsClose) {
+      try { state.currentWsClose(); } catch (e) {}
+      state.currentWsClose = null;
+    }
+  });
+
+  // Scan top 10
+  $('btnScanTop').addEventListener('click', scanTop10);
+
+  // Search
+  $('searchInput').addEventListener('input', (e) => renderTokenList(e.target.value));
+
+  // RR inputs
+  ['rrEntry', 'rrStop', 'rrTarget'].forEach(id => {
+    $(id).addEventListener('input', updateRR);
+  });
+  updateRR();
+
+  // AI
+  $('btnAiSend').addEventListener('click', sendAI);
+  $('aiInput').addEventListener('keypress', (e) => {
+    if (e.key === 'Enter') sendAI();
+  });
+  $('btnSaveKey').addEventListener('click', () => {
+    const key = $('openrouterKey').value.trim();
+    state.orKey = key;
+    localStorage.setItem('qubic_or_key', key);
+    alert(key ? '✅ API key tersimpan. AI akan pakai OpenRouter.' : '✅ Key dikosongkan. AI akan pakai analisis lokal.');
+  });
+  if (state.orKey) $('openrouterKey').value = state.orKey;
+
+  // Load tokens
+  try {
+    const tokens = await fetchTop100();
+    state.tokens = tokens;
+    renderTokenList();
+    updateStats();
+    $('headerStatus').textContent = '● live';
+  } catch (err) {
+    $('tokenList').innerHTML = `<div class="loading">Gagal memuat data: ${err.message}<br>Coba refresh halaman.</div>`;
+    $('headerStatus').textContent = '● offline';
+  }
+}
+
+init();
+</script>
+</body>
+</html>
